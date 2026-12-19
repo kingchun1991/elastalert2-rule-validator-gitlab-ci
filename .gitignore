@@ -1,0 +1,5 @@
+elastalert2-validation/
+.elastalert2-validator/
+.elastalert2-validator-path
+.deps/
+job.sh

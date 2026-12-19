@@ -1,0 +1,7 @@
+# Validate rules/ with test data in validate/ on tags, merge requests and the
+# default branch. Pin the template version.
+include:
+  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+
+variables:
+  ELASTALERT2_IMAGE: "jertel/elastalert2:2.31.0"   # the version you run in production

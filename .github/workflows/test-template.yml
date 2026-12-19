@@ -1,0 +1,65 @@
+# Runs the template's job scripts the way a GitLab runner does (docker image,
+# before_script + script) against test/, in both download and vendored mode.
+name: Test template
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run-template:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        mode: [download, vendored]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Skip while the repositories are private
+        id: gate
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVATE" = "true" ]; then
+            echo "::notice::The template downloads the validator from the public action repository; this test runs once the repositories are public."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Vendored validator
+        if: matrix.mode == 'vendored' && steps.gate.outputs.skip != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: kingchun1991/elastalert2-rule-validator-action
+          ref: v1.0.0
+          path: vendored-action
+          persist-credentials: false
+      - name: Build the job script from the template
+        if: steps.gate.outputs.skip != 'true'
+        run: |
+          python3 - <<'PY'
+          import yaml
+          doc = yaml.safe_load(open("templates/elastalert2-rule-validator.yml"))
+          job = doc[".elastalert2-rule-validator"]
+          env = "\n".join(f'export {k}="{v}"' for k, v in doc["variables"].items())
+          body = "\n".join(job["before_script"] + job["script"])
+          open("job.sh", "w").write("set -eo pipefail\n" + env + "\n" + body + "\n")
+          PY
+      - name: Run it in the ElastAlert2 image
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          extra=""
+          if [ "$MODE" = "vendored" ]; then extra="-e ELASTALERT2_VALIDATOR_DIR=vendored-action/validator"; fi
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/builds/project" -w /builds/project \
+            -e CI_PROJECT_DIR=/builds/project -e GITLAB_CI=true -e ELASTALERT2_RULES_DIR=test/rules \
+            -e ELASTALERT2_VALIDATE_DIR=test/validate $extra \
+            --entrypoint bash jertel/elastalert2:2.31.0 -c 'sed -i "s|^export ELASTALERT2_RULES_DIR=.*||; s|^export ELASTALERT2_VALIDATE_DIR=.*||; s|^export ELASTALERT2_VALIDATOR_DIR=.*||" job.sh; bash job.sh'
+          test -f elastalert2-validation/validation-junit.xml
+          grep -q '"pass": 1' elastalert2-validation/validation-report.json

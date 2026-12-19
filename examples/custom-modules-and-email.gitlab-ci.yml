@@ -1,0 +1,24 @@
+# Rules that use custom alerters kept in another GitLab project, a stricter
+# rule-name policy, and the report e-mailed after every run.
+include:
+  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+
+variables:
+  ELASTALERT2_IMAGE: "registry.example.com/mirror/elastalert2:2.31.0"
+  # Custom alerters in another project, fetched with CI_JOB_TOKEN.
+  # In that project: Settings > CI/CD > Job token permissions > allowlist this project.
+  ELASTALERT2_CUSTOM_MODULES_PROJECT: "my-group/elastalert-modules"
+  ELASTALERT2_CUSTOM_MODULES_PATHS: "custom_filters"
+  VALIDATE_RULE_NAME_CHARS: "error"
+  # Report e-mail. Put credentials in masked CI/CD variables, not here.
+  REPORT_EMAIL_ENABLED: "true"
+  REPORT_EMAIL_TO: "rules-team@example.com"
+  REPORT_EMAIL_FROM: "ElastAlert CI <ci-no-reply@example.com>"
+  REPORT_EMAIL_SMTP_HOST: "smtp.example.com"
+  REPORT_EMAIL_SMTP_PORT: "25"
+
+# Run only on tags, in an existing .pre stage of a shared template:
+elastalert2-rule-validator:
+  stage: .pre
+  rules:
+    - if: $CI_COMMIT_TAG

@@ -1,0 +1,144 @@
+# ---------------------------------------------------------------------------
+# ElastAlert2 Rule Validator - GitLab CI template
+# https://github.com/kingchun1991/elastalert2-rule-validator-gitlab-ci
+#
+#   include:
+#     - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+#
+# Validates ElastAlert2 rules offline inside the ElastAlert2 image: no
+# Elasticsearch/OpenSearch connection, no alert sent (rules run in ElastAlert's
+# debug mode; a custom file-log alerter runs on a rule copy that keeps only it,
+# writing to a temp file). Result: ERROR > WARN > PASS; ERROR fails the job.
+#
+# Override any ELASTALERT2_* variable in your .gitlab-ci.yml or in the project's
+# CI/CD variables, and the job's keys (stage, rules, tags) by redefining
+# `elastalert2-rule-validator:`. Policies: VALIDATE_RULE_NAME_CHARS,
+# VALIDATE_MISSING_CUSTOM_ALERTER, VALIDATE_MIN_RUN_EVERY_SECONDS,
+# VALIDATE_MAX_BUFFER_TIME_MINUTES, VALIDATE_MAX_QUERY_SIZE.
+# ---------------------------------------------------------------------------
+
+variables:
+  # ElastAlert2 image the checks run in: the version (or mirror) you run.
+  ELASTALERT2_IMAGE: "jertel/elastalert2:2.31.0"
+  # Validator version, downloaded from the action repository (same code).
+  ELASTALERT2_VALIDATOR_VERSION: "v1.0.0"
+  ELASTALERT2_VALIDATOR_ARCHIVE_URL: "https://codeload.github.com/kingchun1991/elastalert2-rule-validator-action/tar.gz/refs/tags/${ELASTALERT2_VALIDATOR_VERSION}"
+  # Runners without internet: path in your repository to a copy of validator/
+  # from the action repository (then nothing is downloaded).
+  ELASTALERT2_VALIDATOR_DIR: ""
+  ELASTALERT2_RULES_DIR: "rules"
+  ELASTALERT2_VALIDATE_DIR: "validate"
+  # ElastAlert config.yaml (relative); empty: config.yaml if present, else a minimal offline config.
+  ELASTALERT2_CONFIG_FILE: ""
+  # Custom Python packages your rules use (alerters, rule types, enhancements):
+  #   ELASTALERT2_CUSTOM_MODULES_DIR      a folder in this repository, or
+  #   ELASTALERT2_CUSTOM_MODULES_PROJECT  another GitLab project (fetched with
+  #                                       CI_JOB_TOKEN - allowlist this project there)
+  ELASTALERT2_CUSTOM_MODULES_DIR: ""
+  ELASTALERT2_CUSTOM_MODULES_PROJECT: ""
+  ELASTALERT2_CUSTOM_MODULES_REF: ""         # empty: this pipeline's tag, else the default branch
+  ELASTALERT2_CUSTOM_MODULES_PATHS: "custom_filters"
+  ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY: "true"
+  # error (default) | warn (also fail on WARN) | never (report only)
+  ELASTALERT2_FAIL_ON: "error"
+
+.elastalert2-rule-validator:
+  image:
+    name: ${ELASTALERT2_IMAGE}
+    entrypoint: [""]   # the image's entrypoint would start elastalert-create-index
+  before_script:
+    - |
+      set -e
+      echo "ElastAlert2 rule validator ${ELASTALERT2_VALIDATOR_VERSION} | image ${ELASTALERT2_IMAGE}"
+      python3 --version
+      if [ -n "${ELASTALERT2_VALIDATOR_DIR}" ]; then
+        echo "${ELASTALERT2_VALIDATOR_DIR}" > .elastalert2-validator-path
+        echo "validator: ${ELASTALERT2_VALIDATOR_DIR} (vendored)"
+      else
+      python3 - <<'PY'
+      import io, os, tarfile, urllib.request
+      url = os.environ["ELASTALERT2_VALIDATOR_ARCHIVE_URL"]
+      dest = ".elastalert2-validator"
+      os.makedirs(dest, exist_ok=True)
+      with urllib.request.urlopen(url, timeout=60) as response:
+          data = response.read()
+      count = 0
+      with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+          for member in tar.getmembers():
+              parts = member.name.split("/")
+              if member.isfile() and len(parts) == 3 and parts[1] == "validator" and parts[2].endswith(".py"):
+                  member.name = parts[2]
+                  try:
+                      tar.extract(member, dest, filter="data")
+                  except TypeError:
+                      tar.extract(member, dest)
+                  count += 1
+      if not count:
+          raise SystemExit(f"no validator files found in {url}")
+      print(f"validator: {count} files from {url}")
+      PY
+        echo ".elastalert2-validator" > .elastalert2-validator-path
+      fi
+      if [ -n "${ELASTALERT2_CUSTOM_MODULES_PROJECT}" ]; then
+        MODULES_REPO_REF="${ELASTALERT2_CUSTOM_MODULES_REF}" MODULES_SSL_VERIFY="${ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY}" \
+          python3 "$(cat .elastalert2-validator-path)/fetch_repo.py" \
+            --project "${ELASTALERT2_CUSTOM_MODULES_PROJECT}" \
+            --dest .deps/modules \
+            --overlay ${ELASTALERT2_CUSTOM_MODULES_PATHS}
+      fi
+  script:
+    - |
+      set +e   # GitLab runs scripts with errexit; ELASTALERT2_FAIL_ON decides below
+      V="$(cat .elastalert2-validator-path)"
+      set -- --rules-dir "${ELASTALERT2_RULES_DIR}" --validate-dir "${ELASTALERT2_VALIDATE_DIR}" \
+             --schema-tests-dir /no-self-tests --report-dir elastalert2-validation
+      if [ -n "${ELASTALERT2_CONFIG_FILE}" ]; then set -- "$@" --config "${ELASTALERT2_CONFIG_FILE}"; fi
+      if [ -n "${ELASTALERT2_CUSTOM_MODULES_DIR}" ]; then
+        export PYTHONPATH="${CI_PROJECT_DIR}/${ELASTALERT2_CUSTOM_MODULES_DIR}${PYTHONPATH:+:$PYTHONPATH}"
+        set -- "$@" --custom-modules-dir "${ELASTALERT2_CUSTOM_MODULES_DIR}"
+      fi
+      if [ "${VALIDATE_DEBUG:-false}" = "true" ]; then set -- "$@" --debug; fi
+      python3 "$V/validate_rules.py" "$@"
+      code=$?
+      case "${ELASTALERT2_FAIL_ON}" in
+        never) exit 0 ;;
+        warn)
+          warnings=$(python3 -c "import json; print(json.load(open('elastalert2-validation/validation-report.json'))['summary'].get('warn', 0))" 2>/dev/null || echo 0)
+          if [ "$code" -ne 0 ] || [ "$warnings" -gt 0 ]; then exit 1; fi ;;
+        *) exit "$code" ;;
+      esac
+  after_script:
+    - |
+      # Optional report e-mail (REPORT_EMAIL_ENABLED, REPORT_EMAIL_TO/_FROM,
+      # REPORT_EMAIL_SMTP_HOST/_PORT/_STARTTLS/_SSL/_USERNAME/_PASSWORD).
+      # Runs even when the job failed: the e-mail then says ERROR, or NO REPORT.
+      if [ "${REPORT_EMAIL_ENABLED:-false}" = "true" ] && [ -f .elastalert2-validator-path ]; then
+        V="$(cat .elastalert2-validator-path)"; R=elastalert2-validation
+        python3 "$V/send_report_email.py" \
+          --report-md "$R/validation-report.md" --report-json "$R/validation-report.json" \
+          --summary-md "$R/validation-summary.md" --summary-html "$R/validation-summary.html" \
+          --report-html "$R/validation-report.html" --report-csv "$R/validation-report.csv" \
+          || echo "[warn] report e-mail failed; the validation result is unchanged"
+      fi
+  artifacts:
+    when: always
+    expire_in: 30 days
+    expose_as: "ElastAlert2 rule validation"
+    paths:
+      - elastalert2-validation/validation-report.html
+      - elastalert2-validation/validation-summary.html
+      - elastalert2-validation/validation-report.csv
+      - elastalert2-validation/validation-report.md
+      - elastalert2-validation/validation-report.json
+      - elastalert2-validation/validation-junit.xml
+    reports:
+      junit: elastalert2-validation/validation-junit.xml
+
+elastalert2-rule-validator:
+  extends: .elastalert2-rule-validator
+  stage: test
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"

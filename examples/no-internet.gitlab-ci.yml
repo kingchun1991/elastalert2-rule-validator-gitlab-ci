@@ -1,0 +1,14 @@
+# Runners without internet access:
+# 1. Mirror this repository into your GitLab, e.g. tools/elastalert2-rule-validator-gitlab-ci,
+#    and include the template from there.
+# 2. Copy validator/ from elastalert2-rule-validator-action (same version) into
+#    your rules repository, e.g. ci/elastalert2-validator/, and point to it.
+# 3. Use your registry mirror of the ElastAlert2 image.
+include:
+  - project: "tools/elastalert2-rule-validator-gitlab-ci"
+    ref: "v1.0.0"
+    file: "/templates/elastalert2-rule-validator.yml"
+
+variables:
+  ELASTALERT2_IMAGE: "registry.example.com/mirror/elastalert2:2.31.0"
+  ELASTALERT2_VALIDATOR_DIR: "ci/elastalert2-validator"

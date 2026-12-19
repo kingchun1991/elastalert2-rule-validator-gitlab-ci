@@ -1,0 +1,12 @@
+name: error_burst
+type: frequency
+index: "app-logs-*"
+timestamp_field: "@timestamp"
+num_events: 3
+timeframe:
+  minutes: 1
+filter:
+  - term:
+      level: "ERROR"
+alert:
+  - debug
