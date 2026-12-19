@@ -49,7 +49,7 @@ validate/<rule>/expect/<case>.json   # {"alerts": N}, {"matches": N} or expected
 | `ELASTALERT2_FAIL_ON` | `error` | `error`, `warn` or `never` |
 | `ELASTALERT2_CUSTOM_MODULES_DIR` | | folder in this repository with custom Python packages (alerters, rule types, enhancements) |
 | `ELASTALERT2_CUSTOM_MODULES_PROJECT` | | another GitLab project with custom packages, fetched with `CI_JOB_TOKEN`. In that project, allowlist this one under **Settings → CI/CD → Job token permissions** |
-| `ELASTALERT2_CUSTOM_MODULES_REF` | | ref of that project (default: this pipeline's tag, else its default branch) |
+| `ELASTALERT2_CUSTOM_MODULES_REF` | | tag, branch or SHA of that project (default: its default branch). Pin a tag for reproducible runs |
 | `ELASTALERT2_CUSTOM_MODULES_PATHS` | `custom_filters` | folders copied from that project |
 | `ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY` | `true` | `false` only for a self-signed GitLab without a CA bundle |
 | `ELASTALERT2_VALIDATOR_VERSION` | `v1.0.0` | validator version, downloaded from the action repository |

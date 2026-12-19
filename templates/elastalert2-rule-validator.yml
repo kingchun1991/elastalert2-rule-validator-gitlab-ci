@@ -36,7 +36,7 @@ variables:
   #                                       CI_JOB_TOKEN - allowlist this project there)
   ELASTALERT2_CUSTOM_MODULES_DIR: ""
   ELASTALERT2_CUSTOM_MODULES_PROJECT: ""
-  ELASTALERT2_CUSTOM_MODULES_REF: ""         # empty: this pipeline's tag, else the default branch
+  ELASTALERT2_CUSTOM_MODULES_REF: ""         # tag/branch/SHA of that project; empty: its default branch
   ELASTALERT2_CUSTOM_MODULES_PATHS: "custom_filters"
   ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY: "true"
   # error (default) | warn (also fail on WARN) | never (report only)
@@ -80,9 +80,10 @@ variables:
         echo ".elastalert2-validator" > .elastalert2-validator-path
       fi
       if [ -n "${ELASTALERT2_CUSTOM_MODULES_PROJECT}" ]; then
-        MODULES_REPO_REF="${ELASTALERT2_CUSTOM_MODULES_REF}" MODULES_SSL_VERIFY="${ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY}" \
+        MODULES_SSL_VERIFY="${ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY}" \
           python3 "$(cat .elastalert2-validator-path)/fetch_repo.py" \
             --project "${ELASTALERT2_CUSTOM_MODULES_PROJECT}" \
+            --ref "${ELASTALERT2_CUSTOM_MODULES_REF:-HEAD}" \
             --dest .deps/modules \
             --overlay ${ELASTALERT2_CUSTOM_MODULES_PATHS}
       fi
