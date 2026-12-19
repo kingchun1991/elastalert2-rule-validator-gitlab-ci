@@ -14,6 +14,8 @@ runners without internet access.
 - A download error is reported in one line, and the e-mail still goes out as a
   NO REPORT notice.
 - Optional `ELASTALERT2_VALIDATOR_SHA256` check of the downloaded validator.
+- The report e-mail is optional and off by default (`REPORT_EMAIL_ENABLED`);
+  all its settings are listed in the template's `variables:`.
 
 Validator digest of v1.0.0 (`ELASTALERT2_VALIDATOR_SHA256`):
 `sha256:3ec24057079cb75dc672b4dfa47a1fd4736827dbd7375c14b1327d881d12d12b`

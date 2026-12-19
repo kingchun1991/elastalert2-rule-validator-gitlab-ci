@@ -49,6 +49,17 @@ variables:
   # error (default) | warn (also fail on WARN) | never (report only).
   # A run that produces no report fails whatever this says.
   ELASTALERT2_FAIL_ON: "error"
+  # Report e-mail: off by default; nothing else needs SMTP (the report is in
+  # the job artifacts and the Tests tab). "true" sends it from after_script.
+  # Put REPORT_EMAIL_SMTP_USERNAME / _PASSWORD in masked CI/CD variables.
+  REPORT_EMAIL_ENABLED: "false"
+  REPORT_EMAIL_TO: ""
+  REPORT_EMAIL_FROM: ""
+  REPORT_EMAIL_SMTP_HOST: ""
+  REPORT_EMAIL_SMTP_PORT: "25"
+  REPORT_EMAIL_SMTP_STARTTLS: "false"
+  REPORT_EMAIL_SMTP_SSL: "false"
+  REPORT_EMAIL_SMTP_SSL_VERIFY: "true"
 
 .elastalert2-rule-validator:
   image:
@@ -146,10 +157,13 @@ variables:
       esac
   after_script:
     - |
-      # Optional report e-mail (REPORT_EMAIL_ENABLED, REPORT_EMAIL_TO/_FROM,
-      # REPORT_EMAIL_SMTP_HOST/_PORT/_STARTTLS/_SSL/_SSL_VERIFY/_USERNAME/_PASSWORD).
+      # Report e-mail, only when REPORT_EMAIL_ENABLED is "true" (see variables).
       # Runs even when the job failed: the e-mail then says ERROR, or NO REPORT.
       set +e   # GitLab runs after_script with errexit; a missing file must not end it silently
+      case "${REPORT_EMAIL_ENABLED:-false}" in
+        true|false) ;;
+        *) echo "[warn] REPORT_EMAIL_ENABLED must be true or false (got '${REPORT_EMAIL_ENABLED}'); no e-mail sent" ;;
+      esac
       if [ "${REPORT_EMAIL_ENABLED:-false}" = "true" ]; then
         V="$(cat .elastalert2-validator-path 2>/dev/null || true)"; R=elastalert2-validation
         if [ -n "$V" ] && [ -f "$V/send_report_email.py" ]; then

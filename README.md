@@ -68,7 +68,29 @@ validate/<rule>/expect/<case>.json   # {"alerts": N}, {"matches": N} or expected
 | `VALIDATE_RULE_NAME_CHARS` | `warn` | special characters in rule names: `error`, `warn` or `off` |
 | `VALIDATE_MISSING_CUSTOM_ALERTER` | `error` | custom alerter that cannot be imported: `error` or `warn` |
 | `VALIDATE_MIN_RUN_EVERY_SECONDS` / `VALIDATE_MAX_BUFFER_TIME_MINUTES` / `VALIDATE_MAX_QUERY_SIZE` | `60` / `60` / `10000` | high-load limits |
-| `REPORT_EMAIL_ENABLED`, `REPORT_EMAIL_TO`, `_FROM`, `_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_STARTTLS`, `_SMTP_SSL`, `_SMTP_SSL_VERIFY`, `_SMTP_USERNAME`, `_SMTP_PASSWORD` | | optional report e-mail, sent from `after_script`. The e-mail works in old Outlook desktop and in dark mode. When the validator could not be downloaded, a short NO REPORT notice is sent instead. A missing sender or SMTP host is reported as `[warn]` in the job log |
+| `REPORT_EMAIL_ENABLED` | `false` | send the report by e-mail, see [Report e-mail](#report-e-mail-optional) |
+| `REPORT_EMAIL_TO`, `_FROM`, `_SMTP_HOST`, `_SMTP_PORT` (`25`), `_SMTP_STARTTLS` (`false`), `_SMTP_SSL` (`false`), `_SMTP_SSL_VERIFY` (`true`), `_SMTP_USERNAME`, `_SMTP_PASSWORD` | | e-mail settings, used only when `REPORT_EMAIL_ENABLED` is `true` |
+
+## Report e-mail (optional)
+
+The e-mail is off by default and nothing needs an SMTP relay: the report is in
+the job artifacts (`validation-report.html`), the merge request widget and the
+pipeline **Tests** tab. To also e-mail it after every run:
+
+```yaml
+variables:
+  REPORT_EMAIL_ENABLED: "true"
+  REPORT_EMAIL_TO: "rules-team@example.com"
+  REPORT_EMAIL_FROM: "ElastAlert CI <ci-no-reply@example.com>"
+  REPORT_EMAIL_SMTP_HOST: "smtp.example.com"
+```
+
+Put `REPORT_EMAIL_SMTP_USERNAME` and `REPORT_EMAIL_SMTP_PASSWORD` in masked
+CI/CD variables if the relay needs a login. The e-mail is sent from
+`after_script`, also when the job failed (it then says ERROR, or NO REPORT;
+when the validator could not be downloaded, a short NO REPORT notice is sent).
+It never changes the job result: a missing setting or an SMTP error is a
+`[warn]` line in the job log.
 
 ## Change the job
 

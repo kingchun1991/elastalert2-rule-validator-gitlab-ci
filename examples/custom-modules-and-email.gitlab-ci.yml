@@ -10,7 +10,8 @@ variables:
   ELASTALERT2_CUSTOM_MODULES_PROJECT: "my-group/elastalert-modules"
   ELASTALERT2_CUSTOM_MODULES_PATHS: "custom_filters"
   VALIDATE_RULE_NAME_CHARS: "error"
-  # Report e-mail. Put credentials in masked CI/CD variables, not here.
+  # Report e-mail (off by default; only if you have an SMTP relay).
+  # Put credentials in masked CI/CD variables, not here.
   REPORT_EMAIL_ENABLED: "true"
   REPORT_EMAIL_TO: "rules-team@example.com"
   REPORT_EMAIL_FROM: "ElastAlert CI <ci-no-reply@example.com>"
