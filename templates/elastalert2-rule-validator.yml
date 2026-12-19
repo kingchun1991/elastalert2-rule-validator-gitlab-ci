@@ -149,8 +149,9 @@ variables:
       # Optional report e-mail (REPORT_EMAIL_ENABLED, REPORT_EMAIL_TO/_FROM,
       # REPORT_EMAIL_SMTP_HOST/_PORT/_STARTTLS/_SSL/_SSL_VERIFY/_USERNAME/_PASSWORD).
       # Runs even when the job failed: the e-mail then says ERROR, or NO REPORT.
+      set +e   # GitLab runs after_script with errexit; a missing file must not end it silently
       if [ "${REPORT_EMAIL_ENABLED:-false}" = "true" ]; then
-        V="$(cat .elastalert2-validator-path 2>/dev/null)"; R=elastalert2-validation
+        V="$(cat .elastalert2-validator-path 2>/dev/null || true)"; R=elastalert2-validation
         if [ -n "$V" ] && [ -f "$V/send_report_email.py" ]; then
           python3 "$V/send_report_email.py" \
             --report-md "$R/validation-report.md" --report-json "$R/validation-report.json" \
@@ -186,16 +187,20 @@ variables:
       if not yes("REPORT_EMAIL_SMTP_SSL_VERIFY", "true"):
           context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
       host, port = env("REPORT_EMAIL_SMTP_HOST"), int(env("REPORT_EMAIL_SMTP_PORT", "25"))
-      if yes("REPORT_EMAIL_SMTP_SSL", "false"):
-          smtp = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
-      else:
-          smtp = smtplib.SMTP(host, port, timeout=30)
-          if yes("REPORT_EMAIL_SMTP_STARTTLS", "false"):
-              smtp.starttls(context=context)
-      with smtp:
-          if env("REPORT_EMAIL_SMTP_USERNAME"):
-              smtp.login(env("REPORT_EMAIL_SMTP_USERNAME"), os.environ.get("REPORT_EMAIL_SMTP_PASSWORD", ""))
-          smtp.send_message(msg)
+      try:
+          if yes("REPORT_EMAIL_SMTP_SSL", "false"):
+              smtp = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
+          else:
+              smtp = smtplib.SMTP(host, port, timeout=30)
+              if yes("REPORT_EMAIL_SMTP_STARTTLS", "false"):
+                  smtp.starttls(context=context)
+          with smtp:
+              if env("REPORT_EMAIL_SMTP_USERNAME"):
+                  smtp.login(env("REPORT_EMAIL_SMTP_USERNAME"), os.environ.get("REPORT_EMAIL_SMTP_PASSWORD", ""))
+              smtp.send_message(msg)
+      except Exception as exc:
+          print(f"[warn] NO REPORT notice e-mail failed: {type(exc).__name__}: {exc}")
+          sys.exit(0)
       print(f"[ok] NO REPORT notice e-mailed: {msg['Subject']}")
       PY
         fi
