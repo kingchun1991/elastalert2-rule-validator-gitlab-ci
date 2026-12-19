@@ -17,8 +17,11 @@ variables:
   REPORT_EMAIL_SMTP_HOST: "smtp.example.com"
   REPORT_EMAIL_SMTP_PORT: "25"
 
-# Run only on tags, in an existing .pre stage of a shared template:
+# Run only on tags, in a stage of your own. (A job alone in .pre would give
+# an empty pipeline.)
+stages: [validate, deploy]
+
 elastalert2-rule-validator:
-  stage: .pre
+  stage: validate
   rules:
     - if: $CI_COMMIT_TAG

@@ -4,6 +4,7 @@
 #
 #   include:
 #     - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+#       integrity: "sha256-..."   # optional, GitLab 17.9+: see the README
 #
 # Validates ElastAlert2 rules offline inside the ElastAlert2 image: no
 # Elasticsearch/OpenSearch connection, no alert sent (rules run in ElastAlert's
@@ -12,7 +13,9 @@
 #
 # Override any ELASTALERT2_* variable in your .gitlab-ci.yml or in the project's
 # CI/CD variables, and the job's keys (stage, rules, tags) by redefining
-# `elastalert2-rule-validator:`. Policies: VALIDATE_RULE_NAME_CHARS,
+# `elastalert2-rule-validator:`. The job runs in the `test` stage: if your
+# `stages:` list has no `test`, set `stage:` to one of yours, or GitLab
+# rejects the pipeline. Policies: VALIDATE_RULE_NAME_CHARS,
 # VALIDATE_MISSING_CUSTOM_ALERTER, VALIDATE_MIN_RUN_EVERY_SECONDS,
 # VALIDATE_MAX_BUFFER_TIME_MINUTES, VALIDATE_MAX_QUERY_SIZE.
 # ---------------------------------------------------------------------------
@@ -23,6 +26,10 @@ variables:
   # Validator version, downloaded from the action repository (same code).
   ELASTALERT2_VALIDATOR_VERSION: "v1.0.0"
   ELASTALERT2_VALIDATOR_ARCHIVE_URL: "https://codeload.github.com/kingchun1991/elastalert2-rule-validator-action/tar.gz/refs/tags/${ELASTALERT2_VALIDATOR_VERSION}"
+  # Optional: the downloaded validator must have this digest (sha256:<hex>), or
+  # the job stops before running it. Every job prints the digest it computed;
+  # the CHANGELOG lists the digest of each release.
+  ELASTALERT2_VALIDATOR_SHA256: ""
   # Runners without internet: path in your repository to a copy of validator/
   # from the action repository (then nothing is downloaded).
   ELASTALERT2_VALIDATOR_DIR: ""
@@ -39,7 +46,8 @@ variables:
   ELASTALERT2_CUSTOM_MODULES_REF: ""         # tag/branch/SHA of that project; empty: its default branch
   ELASTALERT2_CUSTOM_MODULES_PATHS: "custom_filters"
   ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY: "true"
-  # error (default) | warn (also fail on WARN) | never (report only)
+  # error (default) | warn (also fail on WARN) | never (report only).
+  # A run that produces no report fails whatever this says.
   ELASTALERT2_FAIL_ON: "error"
 
 .elastalert2-rule-validator:
@@ -51,31 +59,51 @@ variables:
       set -e
       echo "ElastAlert2 rule validator ${ELASTALERT2_VALIDATOR_VERSION} | image ${ELASTALERT2_IMAGE}"
       python3 --version
+      # Never report on files from an earlier job (artifacts, reused build dir).
+      rm -f .elastalert2-validator-path
+      for name in validation-report.json validation-report.md validation-summary.md validation-report.csv \
+                  validation-junit.xml validation-summary.html validation-report.html; do
+        rm -f "elastalert2-validation/$name"
+      done
       if [ -n "${ELASTALERT2_VALIDATOR_DIR}" ]; then
+        if [ ! -f "${ELASTALERT2_VALIDATOR_DIR}/validate_rules.py" ]; then
+          echo "ERROR: ELASTALERT2_VALIDATOR_DIR=${ELASTALERT2_VALIDATOR_DIR} has no validate_rules.py"; exit 1
+        fi
         echo "${ELASTALERT2_VALIDATOR_DIR}" > .elastalert2-validator-path
         echo "validator: ${ELASTALERT2_VALIDATOR_DIR} (vendored)"
       else
       python3 - <<'PY'
-      import io, os, tarfile, urllib.request
+      import hashlib, io, os, sys, tarfile, urllib.request
       url = os.environ["ELASTALERT2_VALIDATOR_ARCHIVE_URL"]
-      dest = ".elastalert2-validator"
-      os.makedirs(dest, exist_ok=True)
-      with urllib.request.urlopen(url, timeout=60) as response:
-          data = response.read()
-      count = 0
-      with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-          for member in tar.getmembers():
-              parts = member.name.split("/")
-              if member.isfile() and len(parts) == 3 and parts[1] == "validator" and parts[2].endswith(".py"):
-                  member.name = parts[2]
-                  try:
-                      tar.extract(member, dest, filter="data")
-                  except TypeError:
-                      tar.extract(member, dest)
-                  count += 1
-      if not count:
-          raise SystemExit(f"no validator files found in {url}")
-      print(f"validator: {count} files from {url}")
+      expected = os.environ.get("ELASTALERT2_VALIDATOR_SHA256", "").strip().lower()
+      expected = expected[len("sha256:"):] if expected.startswith("sha256:") else expected
+      try:
+          with urllib.request.urlopen(url, timeout=60) as response:
+              data = response.read()
+          files = {}
+          with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+              for member in tar.getmembers():
+                  parts = member.name.split("/")
+                  if member.isfile() and len(parts) == 3 and parts[1] == "validator" and parts[2].endswith(".py"):
+                      files[parts[2]] = tar.extractfile(member).read()
+      except Exception as exc:
+          sys.exit(f"ERROR: cannot download the validator from {url}: {exc}")
+      if not files:
+          sys.exit(f"ERROR: no validator files found in {url}")
+      # Digest of the validator files (names and contents), independent of
+      # how the archive is compressed.
+      digest = hashlib.sha256()
+      for name in sorted(files):
+          digest.update(f"{name}\0{hashlib.sha256(files[name]).hexdigest()}\n".encode())
+      actual = digest.hexdigest()
+      print(f"validator: {len(files)} files from {url}")
+      print(f"validator digest: sha256:{actual}")
+      if expected and expected != actual:
+          sys.exit(f"ERROR: validator digest mismatch: expected sha256:{expected}, got sha256:{actual}. Nothing was run.")
+      os.makedirs(".elastalert2-validator", exist_ok=True)
+      for name, content in files.items():
+          with open(os.path.join(".elastalert2-validator", name), "wb") as handle:
+              handle.write(content)
       PY
         echo ".elastalert2-validator" > .elastalert2-validator-path
       fi
@@ -90,6 +118,10 @@ variables:
   script:
     - |
       set +e   # GitLab runs scripts with errexit; ELASTALERT2_FAIL_ON decides below
+      case "${ELASTALERT2_FAIL_ON}" in
+        error|warn|never) ;;
+        *) echo "ERROR: ELASTALERT2_FAIL_ON must be error, warn or never (got '${ELASTALERT2_FAIL_ON}'); no rule was checked"; exit 1 ;;
+      esac
       V="$(cat .elastalert2-validator-path)"
       set -- --rules-dir "${ELASTALERT2_RULES_DIR}" --validate-dir "${ELASTALERT2_VALIDATE_DIR}" \
              --schema-tests-dir /no-self-tests --report-dir elastalert2-validation
@@ -101,6 +133,10 @@ variables:
       if [ "${VALIDATE_DEBUG:-false}" = "true" ]; then set -- "$@" --debug; fi
       python3 "$V/validate_rules.py" "$@"
       code=$?
+      if [ ! -f elastalert2-validation/validation-report.json ]; then
+        echo "ERROR: no report was produced (validator exit $code), so no rule was checked. This fails the job whatever ELASTALERT2_FAIL_ON says."
+        exit 1
+      fi
       case "${ELASTALERT2_FAIL_ON}" in
         never) exit 0 ;;
         warn)
@@ -111,15 +147,58 @@ variables:
   after_script:
     - |
       # Optional report e-mail (REPORT_EMAIL_ENABLED, REPORT_EMAIL_TO/_FROM,
-      # REPORT_EMAIL_SMTP_HOST/_PORT/_STARTTLS/_SSL/_USERNAME/_PASSWORD).
+      # REPORT_EMAIL_SMTP_HOST/_PORT/_STARTTLS/_SSL/_SSL_VERIFY/_USERNAME/_PASSWORD).
       # Runs even when the job failed: the e-mail then says ERROR, or NO REPORT.
-      if [ "${REPORT_EMAIL_ENABLED:-false}" = "true" ] && [ -f .elastalert2-validator-path ]; then
-        V="$(cat .elastalert2-validator-path)"; R=elastalert2-validation
-        python3 "$V/send_report_email.py" \
-          --report-md "$R/validation-report.md" --report-json "$R/validation-report.json" \
-          --summary-md "$R/validation-summary.md" --summary-html "$R/validation-summary.html" \
-          --report-html "$R/validation-report.html" --report-csv "$R/validation-report.csv" \
-          || echo "[warn] report e-mail failed; the validation result is unchanged"
+      if [ "${REPORT_EMAIL_ENABLED:-false}" = "true" ]; then
+        V="$(cat .elastalert2-validator-path 2>/dev/null)"; R=elastalert2-validation
+        if [ -n "$V" ] && [ -f "$V/send_report_email.py" ]; then
+          python3 "$V/send_report_email.py" \
+            --report-md "$R/validation-report.md" --report-json "$R/validation-report.json" \
+            --summary-md "$R/validation-summary.md" --summary-html "$R/validation-summary.html" \
+            --report-html "$R/validation-report.html" --report-csv "$R/validation-report.csv" \
+            || echo "[warn] report e-mail failed; the validation result is unchanged"
+        else
+          # The validator was not downloaded or found, so its e-mail sender is
+          # missing too: send a short NO REPORT notice with the standard library.
+      python3 - <<'PY' || echo "[warn] report e-mail failed; the validation result is unchanged"
+      import os, smtplib, ssl, sys
+      from email.message import EmailMessage
+      from email.utils import formatdate, make_msgid
+      env = lambda name, default="": (os.environ.get(name) or default).strip()
+      yes = lambda name, default: env(name, default).lower() in ("1", "true", "yes", "on")
+      to = [address.strip() for address in env("REPORT_EMAIL_TO").split(",") if address.strip()]
+      missing = [name for name, value in (("REPORT_EMAIL_TO", to), ("REPORT_EMAIL_FROM", env("REPORT_EMAIL_FROM")),
+                                          ("REPORT_EMAIL_SMTP_HOST", env("REPORT_EMAIL_SMTP_HOST"))) if not value]
+      if missing:
+          print(f"[warn] report e-mail not sent: {' and '.join(missing)} empty")
+          sys.exit(0)
+      ref = env("CI_COMMIT_TAG") or env("CI_COMMIT_REF_NAME") or "unknown"
+      msg = EmailMessage()
+      msg["Subject"] = f"[ElastAlert2 Rule Validation] {ref} - NO REPORT (validator not available)"
+      msg["From"], msg["To"] = env("REPORT_EMAIL_FROM"), ", ".join(to)
+      msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid()
+      msg.set_content(
+          "No rule was checked: the validator could not be downloaded or found.\n\n"
+          f"Project: {env('CI_PROJECT_PATH')}\nRef: {ref}\nJob: {env('CI_JOB_URL')}\n\n"
+          "The job log gives the reason (download error, digest mismatch or a wrong ELASTALERT2_VALIDATOR_DIR).\n"
+      )
+      context = ssl.create_default_context(cafile=env("CI_SERVER_TLS_CA_FILE") or env("SSL_CERT_FILE") or None)
+      if not yes("REPORT_EMAIL_SMTP_SSL_VERIFY", "true"):
+          context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+      host, port = env("REPORT_EMAIL_SMTP_HOST"), int(env("REPORT_EMAIL_SMTP_PORT", "25"))
+      if yes("REPORT_EMAIL_SMTP_SSL", "false"):
+          smtp = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
+      else:
+          smtp = smtplib.SMTP(host, port, timeout=30)
+          if yes("REPORT_EMAIL_SMTP_STARTTLS", "false"):
+              smtp.starttls(context=context)
+      with smtp:
+          if env("REPORT_EMAIL_SMTP_USERNAME"):
+              smtp.login(env("REPORT_EMAIL_SMTP_USERNAME"), os.environ.get("REPORT_EMAIL_SMTP_PASSWORD", ""))
+          smtp.send_message(msg)
+      print(f"[ok] NO REPORT notice e-mailed: {msg['Subject']}")
+      PY
+        fi
       fi
   artifacts:
     when: always
