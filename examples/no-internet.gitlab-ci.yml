@@ -3,10 +3,12 @@
 #    and include the template from there.
 # 2. Copy validator/ from elastalert2-rule-validator-action (same version) into
 #    your rules repository, e.g. ci/elastalert2-validator/, and point to it.
+#    For VALIDATE_DEBUG / ELASTALERT2_SELF_TESTS, also copy schema-tests/ to
+#    ci/schema-tests/ (next to that folder).
 # 3. Use your registry mirror of the ElastAlert2 image.
 include:
   - project: "tools/elastalert2-rule-validator-gitlab-ci"
-    ref: "v1.0.0"
+    ref: "v1.0.2"
     file: "/templates/elastalert2-rule-validator.yml"
 
 variables:

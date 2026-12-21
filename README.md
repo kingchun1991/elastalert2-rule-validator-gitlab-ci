@@ -24,7 +24,7 @@ That page documents the checks, test data, expect formats and reports in full.
 ```yaml
 # .gitlab-ci.yml
 include:
-  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
 
 variables:
   ELASTALERT2_IMAGE: "jertel/elastalert2:2.31.0"   # the version you run
@@ -62,9 +62,11 @@ validate/<rule>/expect/<case>.json   # {"alerts": N}, {"matches": N} or expected
 | `ELASTALERT2_CUSTOM_MODULES_REF` | | tag, branch or SHA of that project (default: its default branch). Pin a tag for reproducible runs |
 | `ELASTALERT2_CUSTOM_MODULES_PATHS` | `custom_filters` | folders copied from that project |
 | `ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY` | `true` | `false` only for a self-signed GitLab without a CA bundle |
-| `ELASTALERT2_VALIDATOR_VERSION` | `v1.0.0` | validator version, downloaded from the action repository |
+| `ELASTALERT2_VALIDATOR_VERSION` | `v1.0.2` | validator version, downloaded from the action repository |
 | `ELASTALERT2_VALIDATOR_SHA256` | | optional `sha256:<hex>` the downloaded validator must have, see [Pin and verify](#pin-and-verify) |
 | `ELASTALERT2_VALIDATOR_DIR` | | runners without internet: a copy of `validator/` in your repository |
+| `VALIDATE_DEBUG` | `false` | debug mode: print commands, exit codes and output snippets, and run the validator's self-tests too (SELF-TESTS tile in the report) |
+| `ELASTALERT2_SELF_TESTS` | `false` | run only the self-tests, without the debug output (a check when you pin a new image). A failed self-test blocks the job |
 | `VALIDATE_RULE_NAME_CHARS` | `warn` | special characters in rule names: `error`, `warn` or `off` |
 | `VALIDATE_MISSING_CUSTOM_ALERTER` | `error` | custom alerter that cannot be imported: `error` or `warn` |
 | `VALIDATE_MIN_RUN_EVERY_SECONDS` / `VALIDATE_MAX_BUFFER_TIME_MINUTES` / `VALIDATE_MAX_QUERY_SIZE` | `60` / `60` / `10000` | high-load limits |
@@ -118,7 +120,9 @@ job.
 1. Mirror this repository into your GitLab instance, then include the template
    with `include: project:`.
 2. Copy `validator/` from the action repository, at the same version, into your
-   rules repository, and set `ELASTALERT2_VALIDATOR_DIR`.
+   rules repository, and set `ELASTALERT2_VALIDATOR_DIR`. For debug mode and
+   self-tests, also copy `schema-tests/` into the same parent folder (for
+   example `ci/validator/` and `ci/schema-tests/`).
 3. Use your registry mirror for `ELASTALERT2_IMAGE`.
 
 See [`examples/no-internet.gitlab-ci.yml`](examples/no-internet.gitlab-ci.yml).
@@ -140,7 +144,7 @@ safety pin and verify both files the job uses:
 
   ```yaml
   include:
-    - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+    - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
       integrity: "sha256-<base64 of the file's SHA-256>"
   ```
 
@@ -156,7 +160,7 @@ safety pin and verify both files the job uses:
 
 ## Versioning
 
-Include a tag (`v1.0.0`) rather than `main`.
+Include a tag (`v1.0.2`) rather than `main`.
 `ELASTALERT2_VALIDATOR_VERSION` defaults to the same version as the template.
 Release tags are never moved.
 

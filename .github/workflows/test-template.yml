@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kingchun1991/elastalert2-rule-validator-action
-          ref: v1.0.0
+          ref: v1.0.2
           path: vendored-action
           persist-credentials: false
       - name: Build the job script from the template
@@ -63,6 +63,28 @@ jobs:
             --entrypoint bash jertel/elastalert2:2.31.0 -c 'sed -i "s|^export ELASTALERT2_RULES_DIR=.*||; s|^export ELASTALERT2_VALIDATE_DIR=.*||; s|^export ELASTALERT2_VALIDATOR_DIR=.*||" job.sh; bash job.sh'
           test -f elastalert2-validation/validation-junit.xml
           grep -q '"pass": 1' elastalert2-validation/validation-report.json
+          grep -q '"schema_tests_total": 0' elastalert2-validation/validation-report.json
+      - name: Debug mode also runs the validator's self-tests
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          rm -rf .elastalert2-validator elastalert2-validation
+          extra=""
+          if [ "$MODE" = "vendored" ]; then extra="-e ELASTALERT2_VALIDATOR_DIR=vendored-action/validator"; fi
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/builds/project" -w /builds/project \
+            -e CI_PROJECT_DIR=/builds/project -e GITLAB_CI=true -e ELASTALERT2_RULES_DIR=test/rules \
+            -e ELASTALERT2_VALIDATE_DIR=test/validate -e VALIDATE_DEBUG=true $extra \
+            --entrypoint bash jertel/elastalert2:2.31.0 -c 'sed -i "s|^export VALIDATE_DEBUG=.*||" job.sh; bash job.sh' > debug.log 2>&1
+          code=$?
+          grep -E "^(self-tests|validator)" debug.log || true
+          test "$code" -eq 0
+          python3 - <<'PY'
+          import json
+          summary = json.load(open("elastalert2-validation/validation-report.json"))["summary"]
+          print("self-tests:", summary["schema_tests_pass"], "/", summary["schema_tests_total"])
+          assert summary["schema_tests_total"] > 0 and summary["schema_tests_fail"] == 0, summary
+          PY
       - name: A wrong validator digest stops the job before anything runs
         if: matrix.mode == 'download' && steps.gate.outputs.skip != 'true'
         run: |

@@ -3,7 +3,7 @@
 # https://github.com/kingchun1991/elastalert2-rule-validator-gitlab-ci
 #
 #   include:
-#     - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.0/templates/elastalert2-rule-validator.yml"
+#     - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
 #       integrity: "sha256-..."   # optional, GitLab 17.9+: see the README
 #
 # Validates ElastAlert2 rules offline inside the ElastAlert2 image: no
@@ -24,7 +24,7 @@ variables:
   # ElastAlert2 image the checks run in: the version (or mirror) you run.
   ELASTALERT2_IMAGE: "jertel/elastalert2:2.31.0"
   # Validator version, downloaded from the action repository (same code).
-  ELASTALERT2_VALIDATOR_VERSION: "v1.0.0"
+  ELASTALERT2_VALIDATOR_VERSION: "v1.0.2"
   ELASTALERT2_VALIDATOR_ARCHIVE_URL: "https://codeload.github.com/kingchun1991/elastalert2-rule-validator-action/tar.gz/refs/tags/${ELASTALERT2_VALIDATOR_VERSION}"
   # Optional: the downloaded validator must have this digest (sha256:<hex>), or
   # the job stops before running it. Every job prints the digest it computed;
@@ -46,6 +46,13 @@ variables:
   ELASTALERT2_CUSTOM_MODULES_REF: ""         # tag/branch/SHA of that project; empty: its default branch
   ELASTALERT2_CUSTOM_MODULES_PATHS: "custom_filters"
   ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY: "true"
+  # Debug mode: print commands, exit codes and output snippets, and also run
+  # the validator's own self-tests (the report then shows a SELF-TESTS tile).
+  # The self-test rules are downloaded with the validator; with
+  # ELASTALERT2_VALIDATOR_DIR, copy schema-tests/ next to that folder.
+  VALIDATE_DEBUG: "false"
+  # The self-tests alone, without the debug output (a check when you pin a new image).
+  ELASTALERT2_SELF_TESTS: "false"
   # error (default) | warn (also fail on WARN) | never (report only).
   # A run that produces no report fails whatever this says.
   ELASTALERT2_FAIL_ON: "error"
@@ -71,7 +78,12 @@ variables:
       echo "ElastAlert2 rule validator ${ELASTALERT2_VALIDATOR_VERSION} | image ${ELASTALERT2_IMAGE}"
       python3 --version
       # Never report on files from an earlier job (artifacts, reused build dir).
-      rm -f .elastalert2-validator-path
+      rm -f .elastalert2-validator-path .elastalert2-self-tests-path
+      SELF_TESTS_WANTED=false
+      if [ "${VALIDATE_DEBUG:-false}" = "true" ] || [ "${ELASTALERT2_SELF_TESTS:-false}" = "true" ]; then
+        SELF_TESTS_WANTED=true
+      fi
+      export SELF_TESTS_WANTED
       for name in validation-report.json validation-report.md validation-summary.md validation-report.csv \
                   validation-junit.xml validation-summary.html validation-report.html; do
         rm -f "elastalert2-validation/$name"
@@ -82,6 +94,15 @@ variables:
         fi
         echo "${ELASTALERT2_VALIDATOR_DIR}" > .elastalert2-validator-path
         echo "validator: ${ELASTALERT2_VALIDATOR_DIR} (vendored)"
+        if [ "$SELF_TESTS_WANTED" = "true" ]; then
+          tests_dir="$(dirname "${ELASTALERT2_VALIDATOR_DIR%/}")/schema-tests"
+          if [ -f "$tests_dir/cases.json" ]; then
+            echo "$tests_dir" > .elastalert2-self-tests-path
+            echo "self-tests: $tests_dir (vendored)"
+          else
+            echo "[warn] self-tests skipped: copy schema-tests/ from the action repository to $tests_dir"
+          fi
+        fi
       else
       python3 - <<'PY'
       import hashlib, io, os, sys, tarfile, urllib.request
@@ -92,11 +113,16 @@ variables:
           with urllib.request.urlopen(url, timeout=60) as response:
               data = response.read()
           files = {}
+          tests = {}  # schema-tests/ (the self-test rules), only in debug / self-test runs
+          want_tests = os.environ.get("SELF_TESTS_WANTED") == "true"
           with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
               for member in tar.getmembers():
                   parts = member.name.split("/")
                   if member.isfile() and len(parts) == 3 and parts[1] == "validator" and parts[2].endswith(".py"):
                       files[parts[2]] = tar.extractfile(member).read()
+                  elif (want_tests and member.isfile() and len(parts) >= 3 and parts[1] == "schema-tests"
+                        and all(part not in ("", ".", "..") for part in parts[2:])):
+                      tests["/".join(parts[2:])] = tar.extractfile(member).read()
       except Exception as exc:
           sys.exit(f"ERROR: cannot download the validator from {url}: {exc}")
       if not files:
@@ -115,6 +141,22 @@ variables:
       for name, content in files.items():
           with open(os.path.join(".elastalert2-validator", name), "wb") as handle:
               handle.write(content)
+      if want_tests:
+          if "cases.json" not in tests:
+              print(f"[warn] self-tests skipped: no schema-tests/ in {url}")
+          else:
+              # Test data only (rules and samples, run offline like your rules);
+              # ELASTALERT2_VALIDATOR_SHA256 covers the validator code, not these.
+              tests_digest = hashlib.sha256()
+              for name in sorted(tests):
+                  tests_digest.update(f"{name}\0{hashlib.sha256(tests[name]).hexdigest()}\n".encode())
+                  path = os.path.join(".elastalert2-validator", "schema-tests", *name.split("/"))
+                  os.makedirs(os.path.dirname(path), exist_ok=True)
+                  with open(path, "wb") as handle:
+                      handle.write(tests[name])
+              print(f"self-tests: {len(tests)} files, digest sha256:{tests_digest.hexdigest()}")
+              with open(".elastalert2-self-tests-path", "w") as handle:
+                  handle.write(".elastalert2-validator/schema-tests\n")
       PY
         echo ".elastalert2-validator" > .elastalert2-validator-path
       fi
@@ -134,8 +176,9 @@ variables:
         *) echo "ERROR: ELASTALERT2_FAIL_ON must be error, warn or never (got '${ELASTALERT2_FAIL_ON}'); no rule was checked"; exit 1 ;;
       esac
       V="$(cat .elastalert2-validator-path)"
+      SELF_TESTS_DIR="$(cat .elastalert2-self-tests-path 2>/dev/null || echo /no-self-tests)"
       set -- --rules-dir "${ELASTALERT2_RULES_DIR}" --validate-dir "${ELASTALERT2_VALIDATE_DIR}" \
-             --schema-tests-dir /no-self-tests --report-dir elastalert2-validation
+             --schema-tests-dir "$SELF_TESTS_DIR" --report-dir elastalert2-validation
       if [ -n "${ELASTALERT2_CONFIG_FILE}" ]; then set -- "$@" --config "${ELASTALERT2_CONFIG_FILE}"; fi
       if [ -n "${ELASTALERT2_CUSTOM_MODULES_DIR}" ]; then
         export PYTHONPATH="${CI_PROJECT_DIR}/${ELASTALERT2_CUSTOM_MODULES_DIR}${PYTHONPATH:+:$PYTHONPATH}"

@@ -1,5 +1,6 @@
 elastalert2-validation/
 .elastalert2-validator/
 .elastalert2-validator-path
+.elastalert2-self-tests-path
 .deps/
 job.sh
