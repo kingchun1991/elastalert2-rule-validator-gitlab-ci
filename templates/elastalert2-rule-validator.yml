@@ -3,7 +3,7 @@
 # https://github.com/kingchun1991/elastalert2-rule-validator-gitlab-ci
 #
 #   include:
-#     - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
+#     - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.3/templates/elastalert2-rule-validator.yml"
 #       integrity: "sha256-..."   # optional, GitLab 17.9+: see the README
 #
 # Validates ElastAlert2 rules offline inside the ElastAlert2 image: no
@@ -24,7 +24,7 @@ variables:
   # ElastAlert2 image the checks run in: the version (or mirror) you run.
   ELASTALERT2_IMAGE: "jertel/elastalert2:2.31.0"
   # Validator version, downloaded from the action repository (same code).
-  ELASTALERT2_VALIDATOR_VERSION: "v1.0.2"
+  ELASTALERT2_VALIDATOR_VERSION: "v1.0.3"
   ELASTALERT2_VALIDATOR_ARCHIVE_URL: "https://codeload.github.com/kingchun1991/elastalert2-rule-validator-action/tar.gz/refs/tags/${ELASTALERT2_VALIDATOR_VERSION}"
   # Optional: the downloaded validator must have this digest (sha256:<hex>), or
   # the job stops before running it. Every job prints the digest it computed;

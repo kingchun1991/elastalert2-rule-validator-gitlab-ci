@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: kingchun1991/elastalert2-rule-validator-action
-          ref: v1.0.2
+          ref: v1.0.3
           path: vendored-action
           persist-credentials: false
       - name: Build the job script from the template

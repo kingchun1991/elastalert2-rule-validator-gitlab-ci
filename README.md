@@ -24,7 +24,7 @@ That page documents the checks, test data, expect formats and reports in full.
 ```yaml
 # .gitlab-ci.yml
 include:
-  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
+  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.3/templates/elastalert2-rule-validator.yml"
 
 variables:
   ELASTALERT2_IMAGE: "jertel/elastalert2:2.31.0"   # the version you run
@@ -62,7 +62,7 @@ validate/<rule>/expect/<case>.json   # {"alerts": N}, {"matches": N} or expected
 | `ELASTALERT2_CUSTOM_MODULES_REF` | | tag, branch or SHA of that project (default: its default branch). Pin a tag for reproducible runs |
 | `ELASTALERT2_CUSTOM_MODULES_PATHS` | `custom_filters` | folders copied from that project |
 | `ELASTALERT2_CUSTOM_MODULES_SSL_VERIFY` | `true` | `false` only for a self-signed GitLab without a CA bundle |
-| `ELASTALERT2_VALIDATOR_VERSION` | `v1.0.2` | validator version, downloaded from the action repository |
+| `ELASTALERT2_VALIDATOR_VERSION` | `v1.0.3` | validator version, downloaded from the action repository |
 | `ELASTALERT2_VALIDATOR_SHA256` | | optional `sha256:<hex>` the downloaded validator must have, see [Pin and verify](#pin-and-verify) |
 | `ELASTALERT2_VALIDATOR_DIR` | | runners without internet: a copy of `validator/` in your repository |
 | `VALIDATE_DEBUG` | `false` | debug mode: print commands, exit codes and output snippets, and run the validator's self-tests too (SELF-TESTS tile in the report) |
@@ -144,7 +144,7 @@ safety pin and verify both files the job uses:
 
   ```yaml
   include:
-    - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
+    - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.3/templates/elastalert2-rule-validator.yml"
       integrity: "sha256-<base64 of the file's SHA-256>"
   ```
 
@@ -160,7 +160,7 @@ safety pin and verify both files the job uses:
 
 ## Versioning
 
-Include a tag (`v1.0.2`) rather than `main`.
+Include a tag (`v1.0.3`) rather than `main`.
 `ELASTALERT2_VALIDATOR_VERSION` defaults to the same version as the template.
 Release tags are never moved.
 

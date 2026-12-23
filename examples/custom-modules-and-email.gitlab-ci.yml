@@ -1,7 +1,7 @@
 # Rules that use custom alerters kept in another GitLab project, a stricter
 # rule-name policy, and the report e-mailed after every run.
 include:
-  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.2/templates/elastalert2-rule-validator.yml"
+  - remote: "https://raw.githubusercontent.com/kingchun1991/elastalert2-rule-validator-gitlab-ci/v1.0.3/templates/elastalert2-rule-validator.yml"
 
 variables:
   ELASTALERT2_IMAGE: "registry.example.com/mirror/elastalert2:2.31.0"

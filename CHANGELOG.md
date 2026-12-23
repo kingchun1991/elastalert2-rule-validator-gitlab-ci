@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.0.3
+
+Runs elastalert2-rule-validator-action v1.0.3: fewer false alarms on correct
+rules (`.keyword` fields, `must_not`, arrays of objects, `import:` files,
+disabled rules), and `query_string` texts the cluster refuses are now an ERROR.
+See the action's
+[CHANGELOG](https://github.com/kingchun1991/elastalert2-rule-validator-action/blob/v1.0.3/CHANGELOG.md).
+
+The template itself changed only in the version it downloads. The token for
+custom modules from another GitLab project is no longer sent to another host
+after a redirect (`fetch_repo.py` of the validator).
+
+Validator digest of v1.0.3 (`ELASTALERT2_VALIDATOR_SHA256`):
+`sha256:efbe3aece75cc521a412f244166aa356c71a517d9a1d0df58b87e04fafbe6592`
+
+Self-test rules of v1.0.3 (printed in debug runs):
+`sha256:5c187693145fa0aa1eefd326b42617fb018a7324804ada69acd7f99fb15d4cfd`
+
+Template integrity at v1.0.3 (`include: integrity`, GitLab 17.9+):
+`sha256-7CrsK6ePkX8qhMH57QyQ1uqeyKY4R6iUFaYuCJKuHkA=`
+
 ## v1.0.2
 
 Runs elastalert2-rule-validator-action v1.0.2. Template versions now follow

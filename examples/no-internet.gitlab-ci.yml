@@ -8,7 +8,7 @@
 # 3. Use your registry mirror of the ElastAlert2 image.
 include:
   - project: "tools/elastalert2-rule-validator-gitlab-ci"
-    ref: "v1.0.2"
+    ref: "v1.0.3"
     file: "/templates/elastalert2-rule-validator.yml"
 
 variables:
